@@ -27,7 +27,7 @@ use crate::protocol::speeduino::{self, SpeeduinoData};
 use crate::sample::Stamped;
 use crate::shared::{CHANNEL_MAX_AGE_MS, Counters, LinkStatus, Shared};
 use anyhow::{Context, Result};
-use rumqttc::{AsyncClient, Event, LastWill, MqttOptions, Packet, QoS, Transport};
+use rumqttc::{AsyncClient, Event, LastWill, MqttOptions, Packet, PublishOptions, QoS, Transport};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -213,8 +213,8 @@ pub fn client_id(config: &AppConfig) -> String {
 }
 
 fn options(config: &AppConfig, id: &str) -> Result<MqttOptions> {
-    let mut o = MqttOptions::new(id, &config.mqtt_host, config.mqtt_port);
-    o.set_keep_alive(Duration::from_secs(30));
+    let mut o = MqttOptions::new(id, (&config.mqtt_host, config.mqtt_port));
+    o.set_keep_alive(30);
     o.set_clean_session(true);
     o.set_request_channel_capacity(config.message_buffer_size.max(16));
     o.set_max_packet_size(256 * 1024, 256 * 1024);
@@ -383,8 +383,9 @@ pub async fn run(
     cancel: CancellationToken,
 ) -> Result<()> {
     let id = client_id(&config);
-    let (client, mut eventloop) =
-        AsyncClient::new(options(&config, &id)?, config.message_buffer_size.max(16));
+    let (client, mut eventloop) = AsyncClient::builder(options(&config, &id)?)
+        .capacity(config.message_buffer_size.max(16))
+        .build();
     let (conn_tx, conn_rx) = watch::channel(false);
     info!(
         "MQTT client {id} → {}:{}",
@@ -412,7 +413,7 @@ pub async fn run(
                         if c.ready(seq, now)
                             && let Some(doc) = demand_reply(&el_shared)
                         {
-                            match el_client.try_publish(reply.clone(), QoS::AtMostOnce, false, doc) {
+                            match el_client.try_publish(reply.clone(), doc, PublishOptions::new(QoS::AtMostOnce)) {
                                 Ok(()) => Counters::inc(&el_shared.counters.mqtt_published),
                                 Err(_) => Counters::inc(&el_shared.counters.mqtt_dropped),
                             }
@@ -458,7 +459,11 @@ pub async fn run(
                     if c.ready(demand_sequence(&el_shared), now)
                         && let Some(doc) = demand_reply(&el_shared)
                     {
-                        match el_client.try_publish(reply, QoS::AtMostOnce, false, doc) {
+                        match el_client.try_publish(
+                            reply,
+                            doc,
+                            PublishOptions::new(QoS::AtMostOnce),
+                        ) {
                             Ok(()) => Counters::inc(&el_shared.counters.mqtt_published),
                             Err(_) => Counters::inc(&el_shared.counters.mqtt_dropped),
                         }
@@ -524,7 +529,10 @@ impl Publisher {
     }
 
     fn send(&self, topic: String, payload: String, retain: bool, qos: QoS) -> bool {
-        match self.client.try_publish(topic, qos, retain, payload) {
+        match self
+            .client
+            .try_publish(topic, payload, PublishOptions::new(qos).retain(retain))
+        {
             Ok(()) => {
                 Counters::inc(&self.shared.counters.mqtt_published);
                 true
@@ -859,7 +867,9 @@ mod tests {
             ..AppConfig::default()
         });
         let shared = Shared::new(Info::default(), EcuProtocol::Speeduino, true);
-        let (client, _eventloop) = AsyncClient::new(options(&config, "t").unwrap(), 1024);
+        let (client, _eventloop) = AsyncClient::builder(options(&config, "t").unwrap())
+            .capacity(1024)
+            .build();
         let mut p = Publisher::new(config, client, shared.clone());
         let stamped = |rpm| {
             let d = speeduino::parse(&speeduino::encode(&speeduino::SimValues {
