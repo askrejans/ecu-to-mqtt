@@ -1,5 +1,0 @@
-# Cross.toml – configuration for `cross` (https://github.com/cross-rs/cross)
-#
-# The build is pure Rust apart from aws-lc-sys (rustls crypto provider), which
-# the stock cross images compile without extra packages. Serial ports are
-# enumerated through sysfs, so no libudev is needed in the containers.

@@ -65,56 +65,34 @@ ecu-to-mqtt --simulate
 
 ## Installation
 
-Pre-built packages, no Rust toolchain needed.
-
-**Debian / Ubuntu**
+**Linux and macOS**, one command:
 
 ```bash
-curl -fsSL https://g86racing.com/packages/gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/g86racing-archive-keyring.gpg
-echo "deb [signed-by=/usr/share/keyrings/g86racing-archive-keyring.gpg] https://g86racing.com/packages/apt stable main" | sudo tee /etc/apt/sources.list.d/g86racing.list
-sudo apt update && sudo apt install ecu-to-mqtt
+curl -fsSL https://g86racing.com/packages/install.sh | sh -s -- ecu-to-mqtt
 ```
 
-**Fedora / RHEL / Rocky**
+It adds the signed G86 package repository (APT for Debian, Ubuntu and Raspberry
+Pi OS, DNF for Fedora/RHEL, Homebrew on macOS), so later versions arrive with
+your normal system updates. 64-bit ARM and x86 are supported.
+
+**Linux service.** Check the settings, then start it:
 
 ```bash
-sudo tee /etc/yum.repos.d/g86racing.repo <<'EOF'
-[g86racing]
-name=G86Racing packages
-baseurl=https://g86racing.com/packages/rpm
-enabled=1
-gpgcheck=1
-repo_gpgcheck=1
-gpgkey=https://g86racing.com/packages/gpg.key
-EOF
-sudo dnf install ecu-to-mqtt
-```
-
-**macOS (Homebrew)**
-
-```bash
-brew tap askrejans/g86racing
-brew trust askrejans/g86racing        # Homebrew asks once for third-party taps
-brew install ecu-to-mqtt
-```
-
-**Windows**: download the `.zip` from <https://g86racing.com/packages/windows/>,
-copy `settings.toml.example` to `settings.toml`, and run
-`ecu-to-mqtt.exe --config settings.toml`. To run as a service use
-[NSSM](https://nssm.cc) (`nssm install ecu-to-mqtt …`).
-
-**After a Linux package install**
-
-```bash
-sudo cp /etc/ecu-to-mqtt/settings.toml.example /etc/ecu-to-mqtt/settings.toml
-sudo $EDITOR /etc/ecu-to-mqtt/settings.toml
-sudo systemctl restart ecu-to-mqtt
+sudo nano /etc/ecu-to-mqtt/settings.toml
+sudo systemctl enable --now ecu-to-mqtt
 journalctl -u ecu-to-mqtt -f
 ```
 
-Packages install the binary, a hardened systemd unit, the example config and
-the licence. They also create an `ecu-to-mqtt` service user in `dialout` and
-`tty`.
+The package creates `/etc/ecu-to-mqtt/settings.toml` from the commented example, a
+hardened systemd unit and the `ecu-to-mqtt` service account (groups `dialout` and `tty`).
+Upgrades keep your settings and restart a running service.
+
+**Windows**: unzip the [Windows download](https://github.com/askrejans/ecu-to-mqtt/releases/latest),
+copy `settings.toml.example` to `settings.toml` and run
+`ecu-to-mqtt.exe --config settings.toml`. [NSSM](https://nssm.cc) can run it as a service.
+
+**Without the repository**: every [release](https://github.com/askrejans/ecu-to-mqtt/releases/latest)
+has `.deb`, `.rpm` and portable archives with `SHA256SUMS`.
 
 ## Supported ECUs
 
@@ -390,11 +368,11 @@ ecu-to-mqtt [OPTIONS]
 
 ## Building packages
 
-`scripts/build_packages.sh` cross-compiles DEB/RPM (x64, arm64), a Windows
-ZIP (x64) and macOS tarballs (x64, arm64) (`--platform`, `--arch`, `--type`,
-`--no-cross`; see `--help`). It needs `cross` + Docker for Linux/Windows
-targets, `dpkg` and `rpm`, and the macOS rustup targets. Output goes to
-`release/<version>/`.
+`scripts/build_packages.sh` builds every package on a Mac: DEB, RPM and
+`.tar.gz` for Linux (glibc 2.28 or newer), `.tar.gz` for macOS and `.zip` for
+Windows. Pass target names to build only some, for example
+`scripts/build_packages.sh linux-arm64 mac-arm64`. Docker is not needed;
+`--help` lists the tools. Output goes to `release/<version>/`.
 
 ## Development
 
